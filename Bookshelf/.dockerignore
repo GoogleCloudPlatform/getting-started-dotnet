@@ -1,0 +1,15 @@
+.git
+.github
+.gitignore
+.dockerignore
+README.md
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+.vscode/
+.env
+.env.*
+*credentials*.json
+*service-account*.json

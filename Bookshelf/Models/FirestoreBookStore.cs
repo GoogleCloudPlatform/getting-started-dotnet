@@ -1,10 +1,10 @@
-// Copyright(c) 2019 Google Inc.
+// Copyright 2019 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy of
 // the License at
 //
-// http://www.apache.org/licenses/LICENSE-2.0
+//     http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
@@ -14,85 +14,100 @@
 
 // [START bookshelf_firestore_client]
 using Google.Cloud.Firestore;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 
-namespace Bookshelf.Models
+namespace Bookshelf.Models;
+
+/// <summary>
+/// Reads and writes books in a Firestore collection.
+/// </summary>
+public sealed class FirestoreBookStore : IBookStore
 {
-    class FirestoreBookStore : IBookStore
+    private readonly FirestoreDb _firestore;
+    private readonly CollectionReference _books;
+
+    public FirestoreBookStore(
+        string projectId,
+        string databaseId = "(default)",
+        string collectionName = "books")
     {
-        private FirestoreDb _firestore;
-        private CollectionReference _books;
-
-        public FirestoreBookStore(string projectId)
+        _firestore = new FirestoreDbBuilder
         {
-            _firestore = FirestoreDb.Create(projectId);
-            _books = _firestore.Collection("Books");
-        }
-        // [END bookshelf_firestore_client]
+            ProjectId = projectId,
+            DatabaseId = databaseId,
+        }.Build();
+        _books = _firestore.Collection(collectionName);
+    }
+    // [END bookshelf_firestore_client]
 
-        public async Task CreateAsync(Book book)
-        {
-            // Firestore expects all times to be UTC.
-            book.PublishedDate = book.PublishedDate?.ToUniversalTime();
-            DocumentReference docRef = await _books.AddAsync(book);
-            book.Id = docRef.Id;
-        }
+    public async Task<string> CreateAsync(
+        IReadOnlyDictionary<string, string> fields,
+        CancellationToken cancellationToken = default)
+    {
+        Dictionary<string, object> payload = fields.ToDictionary(
+            kvp => kvp.Key,
+            kvp => (object)kvp.Value);
+        DocumentReference docRef = await _books.AddAsync(payload, cancellationToken);
+        return docRef.Id;
+    }
 
-        public Task DeleteAsync(string id)
-        {
-            return _books.Document(id).DeleteAsync();
-        }
+    public Task DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        _books.Document(id).DeleteAsync(null, cancellationToken);
 
-        public async Task<BookList> ListAsync(int pageSize, string previousBookId)
+    public async Task<IReadOnlyList<Book>> ListAsync(
+        int limit,
+        string? afterBookId = null,
+        CancellationToken cancellationToken = default)
+    {
+        Query query = _books.OrderBy("title");
+        if (!string.IsNullOrEmpty(afterBookId))
         {
-            List<Book> bookList = new List<Book>();
-            var query = _books.OrderBy("Title");
-            if (!string.IsNullOrEmpty(previousBookId))
+            DocumentSnapshot prevDocSnapshot =
+                await _books.Document(afterBookId).GetSnapshotAsync(cancellationToken);
+            if (prevDocSnapshot.Exists)
             {
-                DocumentSnapshot prevDocSnapshot = await
-                    _books.Document(previousBookId).GetSnapshotAsync();
-                if (prevDocSnapshot.Exists)
-                {
-                    query = query.StartAfter(prevDocSnapshot);
-                }
+                query = query.StartAfter(prevDocSnapshot);
             }
-            QuerySnapshot snapshot = await query.Limit(pageSize)
-                .GetSnapshotAsync();
-            foreach (DocumentSnapshot docSnapshot in snapshot.Documents)
-            {
-                var book = docSnapshot.ConvertTo<Book>();
-                book.Id = docSnapshot.Id;
-                bookList.Add(book);
-            }
-            return new BookList()
-            {
-                Books = bookList,
-                NextPageToken = bookList.Count == pageSize ?
-                    (bookList.Last().Id).ToString() : null
-            };
         }
 
-        // [START bookshelf_firestore_client_get_book]
-        public async Task<Book> ReadAsync(string id)
+        QuerySnapshot snapshot = await query.Limit(limit).GetSnapshotAsync(cancellationToken);
+        List<Book> books = new(snapshot.Documents.Count);
+        foreach (DocumentSnapshot docSnapshot in snapshot.Documents)
         {
-            var snapshot = await _books.Document(id).GetSnapshotAsync();
-            if (!snapshot.Exists)
-            {
-                return null;
-            }
-            Book book = snapshot.ConvertTo<Book>();
-            book.Id = snapshot.Id;
-            return book;
+            books.Add(Book.FromSnapshot(docSnapshot));
         }
-        // [END bookshelf_firestore_client_get_book]
 
-        public Task UpdateAsync(Book book)
+        return books;
+    }
+
+    // [START bookshelf_firestore_client_get_book]
+    public async Task<Book?> ReadAsync(
+        string id,
+        CancellationToken cancellationToken = default)
+    {
+        DocumentSnapshot snapshot =
+            await _books.Document(id).GetSnapshotAsync(cancellationToken);
+        if (!snapshot.Exists)
         {
-            // Firestore expects all times to be UTC.
-            book.PublishedDate = book.PublishedDate?.ToUniversalTime();
-            return _books.Document(book.Id).SetAsync(book);
+            return null;
         }
+
+        return Book.FromSnapshot(snapshot);
+    }
+    // [END bookshelf_firestore_client_get_book]
+
+    public Task UpdateAsync(
+        string id,
+        IReadOnlyDictionary<string, string> fields,
+        CancellationToken cancellationToken = default)
+    {
+        if (fields.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        Dictionary<string, object> payload = fields.ToDictionary(
+            kvp => kvp.Key,
+            kvp => (object)kvp.Value);
+        return _books.Document(id).SetAsync(payload, SetOptions.MergeAll, cancellationToken);
     }
 }
