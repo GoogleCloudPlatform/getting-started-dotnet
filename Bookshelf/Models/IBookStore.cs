@@ -1,10 +1,10 @@
-﻿// Copyright(c) 2019 Google Inc.
+// Copyright 2016 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License"); you may not
 // use this file except in compliance with the License. You may obtain a copy of
 // the License at
 //
-// http://www.apache.org/licenses/LICENSE-2.0
+//     http://www.apache.org/licenses/LICENSE-2.0
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
@@ -12,28 +12,28 @@
 // License for the specific language governing permissions and limitations under
 // the License.
 
-using System.Threading.Tasks;
+namespace Bookshelf.Models;
 
-namespace Bookshelf.Models
+/// <summary>
+/// Persists books in a backing store.
+/// </summary>
+public interface IBookStore
 {
-    /// <summary>
-    /// An interface for storing books.  Can be implemented by a database,
-    /// Google Datastore, etc.
-    /// </summary>
-    public interface IBookStore
-    {
-        /// <summary>
-        /// Creates a new book.  The Id of the book will be filled when the
-        /// function returns.
-        /// </summary>
-        Task CreateAsync(Book book);
+    Task<string> CreateAsync(
+        IReadOnlyDictionary<string, string> fields,
+        CancellationToken cancellationToken = default);
 
-        Task<Book> ReadAsync(string id);
+    Task<Book?> ReadAsync(string id, CancellationToken cancellationToken = default);
 
-        Task UpdateAsync(Book book);
+    Task UpdateAsync(
+        string id,
+        IReadOnlyDictionary<string, string> fields,
+        CancellationToken cancellationToken = default);
 
-        Task DeleteAsync(string id);
+    Task DeleteAsync(string id, CancellationToken cancellationToken = default);
 
-        Task<BookList> ListAsync(int pageSize, string nextPageToken);
-    }
+    Task<IReadOnlyList<Book>> ListAsync(
+        int limit,
+        string? afterBookId = null,
+        CancellationToken cancellationToken = default);
 }
