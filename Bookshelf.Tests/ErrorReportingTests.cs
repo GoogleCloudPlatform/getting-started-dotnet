@@ -35,7 +35,8 @@ public sealed class ErrorReportingTests
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.Equal(ErrorReportingMiddleware.FixedErrorMessage, body);
         Assert.DoesNotContain("intentional exception", body, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("StackTrace", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("InvalidOperationException", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("BooksController", body, StringComparison.OrdinalIgnoreCase);
 
         IReadOnlyList<JsonDocument> entries = factory.Logs.ParseEntries();
         Assert.Single(entries);

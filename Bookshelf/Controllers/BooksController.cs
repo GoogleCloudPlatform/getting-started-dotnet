@@ -69,7 +69,7 @@ public sealed class BooksController : Controller
     }
 
     [HttpGet("/books/{id}")]
-    public async Task<IActionResult> Details(string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Details([FromRoute] string id, CancellationToken cancellationToken)
     {
         Book? book = await FindBookAsync(id, cancellationToken);
         if (book is null)
@@ -81,7 +81,7 @@ public sealed class BooksController : Controller
     }
 
     [HttpGet("/books/{id}/image")]
-    public async Task<IActionResult> Image(string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Image([FromRoute] string id, CancellationToken cancellationToken)
     {
         // Serve only objects stored by the app as covers.
         Book? book = await FindBookAsync(id, cancellationToken);
@@ -146,7 +146,7 @@ public sealed class BooksController : Controller
     // [END create]
 
     [HttpGet("/books/{id}/edit")]
-    public async Task<IActionResult> EditForm(string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> EditForm([FromRoute] string id, CancellationToken cancellationToken)
     {
         Book? book = await FindBookAsync(id, cancellationToken);
         if (book is null)
@@ -163,7 +163,7 @@ public sealed class BooksController : Controller
     }
 
     [HttpPost("/books/{id}/edit")]
-    public async Task<IActionResult> Edit(string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Edit([FromRoute] string id, CancellationToken cancellationToken)
     {
         Book? existing = await FindBookAsync(id, cancellationToken);
         if (existing is null)
@@ -206,7 +206,7 @@ public sealed class BooksController : Controller
     }
 
     [HttpPost("/books/{id}/delete")]
-    public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete([FromRoute] string id, CancellationToken cancellationToken)
     {
         Book? existing = await FindBookAsync(id, cancellationToken);
         if (existing is null)

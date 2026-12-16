@@ -452,7 +452,7 @@ public sealed class BooksControllerTests
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Contains(ExpectedStylesheet, html);
-            Assert.Equal(1, Regex.Matches(html, "<link\\b").Count);
+            Assert.Single(Regex.Matches(html, "<link\\b"));
             Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
             Assert.False(response.Headers.Contains("Set-Cookie"));
         }
