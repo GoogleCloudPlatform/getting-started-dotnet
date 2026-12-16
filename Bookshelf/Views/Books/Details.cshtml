@@ -36,7 +36,7 @@
   @if (Model.CoverObjectName is not null)
   {
     <div class="media-left">
-      <img class="book-image" src="/books/@Model.Id/image" alt="@Model.Title">
+      <img class="book-image" src="/books/@Model.Id/image?v=@Uri.EscapeDataString(Model.CoverObjectName)" alt="@Model.Title">
     </div>
   }
   <!-- [END bookimage] -->

@@ -19,6 +19,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bookshelf.Models;
 using Bookshelf.Services;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Bookshelf.Tests;
@@ -56,7 +57,7 @@ public sealed class BooksControllerTests
         });
 
         HttpResponseMessage post = await client.PostAsync("/books/add", form);
-        Assert.Equal(HttpStatusCode.Redirect, post.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, post.StatusCode);
         string location = post.Headers.Location!.ToString();
         Assert.StartsWith("/books/", location);
 
@@ -77,15 +78,41 @@ public sealed class BooksControllerTests
     }
 
     [Fact]
-    public async Task Add_AcceptsEmptyForm()
+    public async Task Add_AcceptsEmptyFormSubmission()
     {
         using BookshelfAppFactory factory = new();
         using HttpClient client = factory.CreateNoRedirectClient();
+        using FormUrlEncodedContent emptyForm = new(Array.Empty<KeyValuePair<string, string>>());
 
-        HttpResponseMessage response = await client.PostAsync("/books/add", content: null);
+        HttpResponseMessage response = await client.PostAsync("/books/add", emptyForm);
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
         Assert.Single(factory.Books.Documents);
+    }
+
+    [Fact]
+    public async Task AddAndEdit_RejectNonFormPostWith400()
+    {
+        using BookshelfAppFactory factory = new();
+        string existingId = await factory.Books.CreateAsync(new Dictionary<string, string>
+        {
+            ["title"] = "Existing",
+        });
+        using HttpClient client = factory.CreateNoRedirectClient();
+
+        foreach (string path in new[] { "/books/add", $"/books/{existingId}/edit" })
+        {
+            HttpResponseMessage emptyResp = await client.PostAsync(path, content: null);
+            Assert.Equal(HttpStatusCode.BadRequest, emptyResp.StatusCode);
+            Assert.Equal("Expected a form submission.", await emptyResp.Content.ReadAsStringAsync());
+
+            using StringContent json = new("{\"title\":\"Ignored\"}", Encoding.UTF8, "application/json");
+            HttpResponseMessage jsonResp = await client.PostAsync(path, json);
+            Assert.Equal(HttpStatusCode.BadRequest, jsonResp.StatusCode);
+        }
+
+        Assert.Single(factory.Books.Documents);
+        Assert.Equal("Existing", factory.Books.Documents[existingId]["title"]);
     }
 
     [Theory]
@@ -205,14 +232,17 @@ public sealed class BooksControllerTests
         Assert.Equal(HttpStatusCode.OK, imgResponse.StatusCode);
         Assert.Equal("image/png", imgResponse.Content.Headers.ContentType?.MediaType);
         Assert.Equal("nosniff", imgResponse.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.NotNull(imgResponse.Headers.CacheControl);
+        Assert.True(imgResponse.Headers.CacheControl.Private);
+        Assert.True(imgResponse.Headers.CacheControl.NoCache);
         Assert.Equal(TestImages.Png, await imgResponse.Content.ReadAsByteArrayAsync());
 
         string detailsHtml = await client.GetStringAsync($"/books/{bookId}");
-        Assert.Contains($"src=\"/books/{bookId}/image\"", detailsHtml);
+        Assert.Contains($"src=\"/books/{bookId}/image?v={storedObjectName}\"", detailsHtml);
         Assert.Contains("alt=\"Moby Dick\"", detailsHtml);
 
         string listHtml = await client.GetStringAsync("/");
-        Assert.Contains($"src=\"/books/{bookId}/image\"", listHtml);
+        Assert.Contains($"src=\"/books/{bookId}/image?v={storedObjectName}\"", listHtml);
         Assert.Contains("alt=\"\"", listHtml);
     }
 
@@ -236,7 +266,7 @@ public sealed class BooksControllerTests
             ["title"] = "Updated",
         });
         HttpResponseMessage editText = await client.PostAsync($"/books/{bookId}/edit", textOnly);
-        Assert.Equal(HttpStatusCode.Redirect, editText.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, editText.StatusCode);
         Assert.Equal("Updated", factory.Books.Documents[bookId]["title"]);
         Assert.Equal(firstCover, factory.Books.Documents[bookId][Book.CoverField]);
         Assert.True(factory.Storage.Objects.ContainsKey(firstCover));
@@ -246,7 +276,7 @@ public sealed class BooksControllerTests
             new Dictionary<string, string> { ["title"] = "Updated With Cover" },
             ("second.jpg", "image/jpeg", TestImages.Jpeg));
         HttpResponseMessage editCover = await client.PostAsync($"/books/{bookId}/edit", replaceForm);
-        Assert.Equal(HttpStatusCode.Redirect, editCover.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, editCover.StatusCode);
 
         string secondCover = (string)factory.Books.Documents[bookId][Book.CoverField];
         Assert.NotEqual(firstCover, secondCover);
@@ -367,7 +397,7 @@ public sealed class BooksControllerTests
             [field] = new('a', maxBytes),
         });
         HttpResponseMessage ok = await client.PostAsync("/books/add", okContent);
-        Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
 
         using FormUrlEncodedContent tooLongContent = new(new Dictionary<string, string>
         {
@@ -452,6 +482,7 @@ public sealed class BooksControllerTests
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Contains(ExpectedStylesheet, html);
+            Assert.Contains(".media-left img", html);
             Assert.Single(Regex.Matches(html, "<link\\b"));
             Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
             Assert.False(response.Headers.Contains("Set-Cookie"));
@@ -515,7 +546,55 @@ public sealed class BooksControllerTests
 
         HttpResponseMessage response = await client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OriginSchemeMismatch_IsRefusedWith403()
+    {
+        using BookshelfAppFactory factory = new();
+        using HttpClient client = factory.CreateNoRedirectClient("http://localhost:8080");
+
+        using HttpRequestMessage request = new(HttpMethod.Post, "/books/add");
+        request.Headers.TryAddWithoutValidation("Origin", "https://localhost:8080");
+        request.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["title"] = "Wrong Scheme" });
+
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(factory.Books.Documents);
+    }
+
+    [Fact]
+    public async Task ForwardedHttpsProto_MatchesHttpsOriginAndRejectsHttpOrigin()
+    {
+        using BookshelfAppFactory factory = new();
+
+        async Task<int> PostWithForwardedProtoAsync(string origin, string title)
+        {
+            byte[] body = Encoding.UTF8.GetBytes($"title={Uri.EscapeDataString(title)}");
+            HttpContext context = await factory.Server.SendAsync(ctx =>
+            {
+                ctx.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.1");
+                ctx.Request.Method = HttpMethods.Post;
+                ctx.Request.Scheme = "http";
+                ctx.Request.Host = new HostString("bookshelf.example");
+                ctx.Request.Path = "/books/add";
+                ctx.Request.ContentType = "application/x-www-form-urlencoded";
+                ctx.Request.ContentLength = body.Length;
+                ctx.Request.Body = new MemoryStream(body);
+                ctx.Request.Headers["X-Forwarded-Proto"] = "https";
+                ctx.Request.Headers.Origin = origin;
+            });
+            return context.Response.StatusCode;
+        }
+
+        Assert.Equal(
+            StatusCodes.Status403Forbidden,
+            await PostWithForwardedProtoAsync("http://bookshelf.example", "Downgraded"));
+        Assert.Equal(
+            StatusCodes.Status303SeeOther,
+            await PostWithForwardedProtoAsync("https://bookshelf.example", "Allowed"));
     }
 
     [Fact]
@@ -567,7 +646,7 @@ public sealed class BooksControllerTests
             (filename, contentType, bytes));
 
         HttpResponseMessage response = await client.PostAsync("/books/add", form);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
         string location = response.Headers.Location!.ToString();
         return location["/books/".Length..];
     }

@@ -28,7 +28,7 @@
       @if (book.CoverObjectName is not null)
       {
         <div class="media-left">
-          <img src="/books/@book.Id/image" alt="">
+          <img src="/books/@book.Id/image?v=@Uri.EscapeDataString(book.CoverObjectName)" alt="">
         </div>
       }
       <div class="media-body">

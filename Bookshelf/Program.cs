@@ -46,6 +46,11 @@ builder.Services.Configure<FormOptions>(options =>
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+    // Cloud Run terminates TLS at Google's front-end proxy, which may not connect
+    // from loopback. Clear default loopback restrictions and trust a single hop.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+    options.ForwardLimit = 1;
 });
 
 builder.Services.AddSingleton<IStructuredLogWriter, StderrStructuredLogWriter>();

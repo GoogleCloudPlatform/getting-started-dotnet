@@ -94,8 +94,9 @@ public sealed class BooksController : Controller
             return PlainText(StatusCodes.Status404NotFound, "Image not found.");
         }
 
-        // Prevent browsers from interpreting cover bytes as another content type.
+        // Prevent browsers from sniffing cover bytes and keep private covers out of shared caches.
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers.CacheControl = "private, no-cache";
         return File(cover.Contents, cover.ContentType);
     }
 
@@ -141,7 +142,7 @@ public sealed class BooksController : Controller
         }
 
         string bookId = await _store.CreateAsync(fields!, cancellationToken);
-        return Redirect($"/books/{bookId}");
+        return SeeOther($"/books/{bookId}");
     }
     // [END create]
 
@@ -202,7 +203,7 @@ public sealed class BooksController : Controller
             await _covers.DeleteAsync(existing.CoverObjectName, cancellationToken);
         }
 
-        return Redirect($"/books/{existing.Id}");
+        return SeeOther($"/books/{existing.Id}");
     }
 
     [HttpPost("/books/{id}/delete")]
@@ -222,8 +223,7 @@ public sealed class BooksController : Controller
             await _covers.DeleteAsync(existing.CoverObjectName, cancellationToken);
         }
 
-        Response.Headers.Location = "/";
-        return StatusCode(StatusCodes.Status303SeeOther);
+        return SeeOther("/");
     }
 
     [HttpGet("/logs")]
@@ -259,7 +259,9 @@ public sealed class BooksController : Controller
         Dictionary<string, string> fields = new(StringComparer.Ordinal);
         if (!Request.HasFormContentType)
         {
-            return (fields, null, null);
+            return (null, null, PlainText(
+                StatusCodes.Status400BadRequest,
+                "Expected a form submission."));
         }
 
         IFormCollection form = await Request.ReadFormAsync(cancellationToken);
@@ -314,6 +316,12 @@ public sealed class BooksController : Controller
 
         await using Stream stream = image.OpenReadStream();
         return await _covers.UploadAsync(stream, cancellationToken);
+    }
+
+    private IActionResult SeeOther(string location)
+    {
+        Response.Headers.Location = location;
+        return StatusCode(StatusCodes.Status303SeeOther);
     }
 
     private static ContentResult PlainText(int statusCode, string message) =>

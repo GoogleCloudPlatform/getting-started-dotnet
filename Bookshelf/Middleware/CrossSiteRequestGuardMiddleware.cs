@@ -80,7 +80,8 @@ public sealed class CrossSiteRequestGuardMiddleware
             return false;
         }
 
-        if (!request.Host.HasValue)
+        if (!request.Host.HasValue
+            || !string.Equals(originUri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -98,6 +99,6 @@ public sealed class CrossSiteRequestGuardMiddleware
             return host.Host;
         }
 
-        return host.Value;
+        return host.Value ?? string.Empty;
     }
 }
