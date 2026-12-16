@@ -1,0 +1,11 @@
+# Files that are not uploaded when deploying from source with Cloud Buildpacks.
+.gcloudignore
+README.md
+
+# Local .NET build outputs and IDE artifacts.
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log

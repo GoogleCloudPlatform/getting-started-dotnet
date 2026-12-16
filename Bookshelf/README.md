@@ -37,7 +37,7 @@ running on Google Cloud.
 
 ## Deploy to Cloud Run
 
-Deploy the app from source as a private Cloud Run service:
+Deploy the app from source with Google Cloud Buildpacks (which detects .NET 10 from `Bookshelf.csproj`) as a private Cloud Run service:
 
 ```sh
 gcloud run deploy bookshelf \
@@ -66,8 +66,8 @@ gcloud run services proxy bookshelf --region us-central1 --port 8080
 *   `Middleware/` enforces request size limits, rejects cross-site form posts,
     and writes structured Error Reporting entries.
 *   `Views/` contains the Razor page templates.
-*   `Dockerfile` and `.dockerignore` build a multi-stage .NET 10 runtime
-    container for Cloud Run.
+*   `.gcloudignore` excludes local build artifacts and documentation when
+    deploying from source with Google Cloud Buildpacks.
 
 ## Cover images
 

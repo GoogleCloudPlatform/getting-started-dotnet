@@ -61,18 +61,3 @@ jobs:
 
       - name: Run credential-free tests
         run: dotnet test Bookshelf.Tests/Bookshelf.Tests.csproj --configuration Release --verbosity normal
-
-  container:
-    name: Build container image
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Build Docker image
-        run: docker build -t bookshelf:ci Bookshelf

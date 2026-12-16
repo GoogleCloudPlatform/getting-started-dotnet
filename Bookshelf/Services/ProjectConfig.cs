@@ -59,7 +59,7 @@ public static class ProjectConfig
                 return serviceAccount.ProjectId;
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
         {
             // Fall through to the Google Cloud metadata server when ADC is absent locally.
         }
@@ -82,7 +82,7 @@ public static class ProjectConfig
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             // Metadata server is only reachable on Google Cloud.
         }
